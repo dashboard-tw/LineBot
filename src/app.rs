@@ -9,7 +9,7 @@ use chrono::{FixedOffset, Utc};
 use line_bot_sdk_rust::client::LINE;
 use line_bot_sdk_rust::line_messaging_api::apis::MessagingApiApi;
 use line_bot_sdk_rust::line_messaging_api::models::{
-    MarkMessagesAsReadByTokenRequest, ReplyMessageRequest,
+    MarkMessagesAsReadByTokenRequest, ReplyMessageRequest, ShowLoadingAnimationRequest,
 };
 use line_bot_sdk_rust::line_webhook::models::{CallbackRequest, Event, MessageContent, Source};
 use line_bot_sdk_rust::parser::signature::validate_signature;
@@ -27,6 +27,26 @@ use crate::store::Store;
 
 const PENDING_FOR: Duration = Duration::from_secs(10 * 60);
 const REPLY_WITHIN: Duration = Duration::from_secs(25);
+const LOADING_SECONDS: i32 = 30;
+const SPECIAL_KEYS: &[&str] = &[
+    "county",
+    "換縣市",
+    "選縣市",
+    "clear_location",
+    "清除位置",
+    "刪除位置",
+    "my_location",
+    "我的位置",
+    "guide",
+    "使用說明",
+    "說明",
+    "怎麼用",
+];
+
+pub fn understood(text: &str) -> bool {
+    let t = text.trim();
+    SPECIAL_KEYS.contains(&t) || Feature::from_key(t).is_some() || county::parse(t).is_some()
+}
 
 pub struct App {
     pub line: LINE,
@@ -169,6 +189,25 @@ impl App {
         (messages::help(), false)
     }
 
+    async fn show_loading(&self, user: &str) {
+        let request = ShowLoadingAnimationRequest {
+            chat_id: user.to_string(),
+            loading_seconds: Some(LOADING_SECONDS),
+        };
+        if let Err(e) = self
+            .line
+            .messaging_api_client
+            .show_loading_animation(request)
+            .await
+        {
+            tracing::warn!("loading animation failed: {e:?}");
+        }
+    }
+
+    async fn acknowledge(&self, user: &str, read: Option<&String>) {
+        tokio::join!(self.mark_read(read), self.show_loading(user));
+    }
+
     async fn mark_read(&self, token: Option<&String>) {
         let Some(token) = token else { return };
         let request = MarkMessagesAsReadByTokenRequest::new(token.clone());
@@ -228,24 +267,30 @@ impl App {
                 if !self.limiter.allow(id, &key) {
                     return;
                 }
-                let (reply, read) = match e.message.as_ref() {
-                    MessageContent::TextMessageContent(t) => {
-                        let (reply, ok) = self.on_text(id, &t.text).await;
-                        (reply, ok.then_some(t.mark_as_read_token.as_ref()).flatten())
+                let reply = match e.message.as_ref() {
+                    MessageContent::TextMessageContent(t) if understood(&t.text) => {
+                        let read = t.mark_as_read_token.as_ref();
+                        let (_, (reply, _)) =
+                            tokio::join!(self.acknowledge(id, read), self.on_text(id, &t.text));
+                        reply
                     }
+                    MessageContent::TextMessageContent(t) => self.on_text(id, &t.text).await.0,
                     MessageContent::LocationMessageContent(l) => {
                         match Point::new(l.latitude, l.longitude) {
-                            Some(at) => (
-                                self.on_location(id, at).await,
-                                l.mark_as_read_token.as_ref(),
-                            ),
-                            None => (messages::help(), None),
+                            Some(at) => {
+                                let read = l.mark_as_read_token.as_ref();
+                                let (_, reply) = tokio::join!(
+                                    self.acknowledge(id, read),
+                                    self.on_location(id, at)
+                                );
+                                reply
+                            }
+                            None => messages::help(),
                         }
                     }
-                    _ => (messages::help(), None),
+                    _ => messages::help(),
                 };
                 self.reply(token, reply).await;
-                self.mark_read(read).await;
             }
             Event::PostbackEvent(e) => {
                 let data = e.postback.data.as_str();
@@ -258,10 +303,8 @@ impl App {
                 if !self.limiter.allow(id, data) {
                     return;
                 }
-                let reply = match self.on_key(id, data).await {
-                    Some(r) => r,
-                    None => messages::help(),
-                };
+                let (_, reply) = tokio::join!(self.show_loading(id), self.on_key(id, data));
+                let reply = reply.unwrap_or_else(messages::help);
                 self.reply(token, reply).await;
             }
             _ => {}
@@ -296,4 +339,27 @@ pub async fn callback(
         tokio::spawn(async move { app.handle(event).await });
     }
     StatusCode::OK
+}
+
+#[cfg(test)]
+mod tests {
+    use super::understood;
+
+    #[test]
+    fn menu_words_and_counties_are_understood() {
+        for t in [
+            "天氣",
+            "我的位置",
+            "使用說明",
+            "換縣市",
+            "清除位置",
+            "台北",
+            " 高雄市 ",
+        ] {
+            assert!(understood(t), "{t}");
+        }
+        for t in ["你好", "", "123"] {
+            assert!(!understood(t), "{t}");
+        }
+    }
 }

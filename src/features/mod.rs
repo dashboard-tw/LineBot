@@ -44,7 +44,7 @@ impl Feature {
             "outage" | "停水停電" | "停水" | "停電" => Self::Outage,
             "quake" | "地震" => Self::Quake,
             "storm" | "颱風豪雨" | "颱風" | "豪雨" | "停班停課" => Self::Storm,
-            "flood" | "淹水" | "土石流" => Self::Flood,
+            "flood" | "淹水土石流" | "淹水" | "土石流" => Self::Flood,
             "shelter" | "避難處所" | "避難" | "收容所" => Self::Shelter,
             "shelter_near" | "最近的避難處所" => Self::ShelterNear,
             "nearby" | "我家附近" | "附近" => Self::Nearby,
@@ -151,6 +151,22 @@ mod tests {
             assert!(Feature::from_key(key).is_some(), "{key}");
         }
         assert_eq!(Feature::from_key("颱風"), Some(Feature::Storm));
+        for label in [
+            "天氣",
+            "空氣品質",
+            "停水停電",
+            "冷熱提醒",
+            "地震",
+            "颱風豪雨",
+            "淹水土石流",
+            "避難處所",
+            "我家附近",
+            "藥局醫院",
+            "AED",
+            "長照據點",
+        ] {
+            assert!(Feature::from_key(label).is_some(), "{label}");
+        }
         assert_eq!(Feature::from_key(" AED "), Some(Feature::Aed));
         assert_eq!(Feature::from_key("tab=today"), None);
         assert!(matches!(Feature::Aed.need(), Need::Location));
