@@ -8,7 +8,9 @@ use axum::http::StatusCode;
 use chrono::{FixedOffset, Utc};
 use line_bot_sdk_rust::client::LINE;
 use line_bot_sdk_rust::line_messaging_api::apis::MessagingApiApi;
-use line_bot_sdk_rust::line_messaging_api::models::ReplyMessageRequest;
+use line_bot_sdk_rust::line_messaging_api::models::{
+    MarkMessagesAsReadByTokenRequest, ReplyMessageRequest,
+};
 use line_bot_sdk_rust::line_webhook::models::{CallbackRequest, Event, MessageContent, Source};
 use line_bot_sdk_rust::parser::signature::validate_signature;
 use line_bot_sdk_rust::support::axum::Signature;
@@ -120,14 +122,27 @@ impl App {
         None
     }
 
-    async fn on_text(&self, user: &str, text: &str) -> Value {
+    async fn on_text(&self, user: &str, text: &str) -> (Value, bool) {
         if let Some(reply) = self.on_key(user, text).await {
-            return reply;
+            return (reply, true);
         }
         if let Some(c) = county::parse(text) {
-            return self.on_county(user, c).await;
+            return (self.on_county(user, c).await, true);
         }
-        messages::help()
+        (messages::help(), false)
+    }
+
+    async fn mark_read(&self, token: Option<&String>) {
+        let Some(token) = token else { return };
+        let request = MarkMessagesAsReadByTokenRequest::new(token.clone());
+        if let Err(e) = self
+            .line
+            .messaging_api_client
+            .mark_messages_as_read_by_token(request)
+            .await
+        {
+            tracing::warn!("mark as read failed: {e:?}");
+        }
     }
 
     async fn reply(&self, token: String, message: Value) {
@@ -166,17 +181,24 @@ impl App {
                 let (Some(token), Some(id)) = (e.reply_token, user_id(&e.source)) else {
                     return;
                 };
-                let reply = match e.message.as_ref() {
-                    MessageContent::TextMessageContent(t) => self.on_text(id, &t.text).await,
+                let (reply, read) = match e.message.as_ref() {
+                    MessageContent::TextMessageContent(t) => {
+                        let (reply, ok) = self.on_text(id, &t.text).await;
+                        (reply, ok.then_some(t.mark_as_read_token.as_ref()).flatten())
+                    }
                     MessageContent::LocationMessageContent(l) => {
                         match Point::new(l.latitude, l.longitude) {
-                            Some(at) => self.on_location(id, at).await,
-                            None => messages::help(),
+                            Some(at) => (
+                                self.on_location(id, at).await,
+                                l.mark_as_read_token.as_ref(),
+                            ),
+                            None => (messages::help(), None),
                         }
                     }
-                    _ => messages::help(),
+                    _ => (messages::help(), None),
                 };
                 self.reply(token, reply).await;
+                self.mark_read(read).await;
             }
             Event::PostbackEvent(e) => {
                 let data = e.postback.data.as_str();
