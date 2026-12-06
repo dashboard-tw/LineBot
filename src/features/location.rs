@@ -46,7 +46,7 @@ fn card(
         sources: sources.into_vec(),
         more_url: format!("{SITE}{page}"),
         buttons: vec![],
-        quick: Quick::Location,
+        quick: Quick::Place,
     }
 }
 

@@ -29,6 +29,7 @@ pub struct Card {
 pub enum Quick {
     Counties,
     Location,
+    Place,
     None,
 }
 
@@ -39,6 +40,16 @@ fn quick_reply(kind: Quick) -> Option<Value> {
             "type": "action",
             "action": {"type": "location", "label": "傳送我的位置"}
         })],
+        Quick::Place => vec![
+            json!({
+                "type": "action",
+                "action": {"type": "location", "label": "傳新的位置"}
+            }),
+            json!({
+                "type": "action",
+                "action": {"type": "message", "label": "清除位置", "text": "清除位置"}
+            }),
+        ],
         Quick::Counties => county::QUICK_PICKS
             .iter()
             .filter_map(|code| county::by_code(code))
@@ -101,9 +112,16 @@ pub fn ask_county() -> Value {
 pub fn ask_location(what: &str) -> Value {
     text(
         &format!(
-            "要找離你最近的{what}，請按下面的「傳送我的位置」。\n\n位置只用來找附近的地點，不會留下紀錄。"
+            "要找離你最近的{what}，請按下面的「傳送我的位置」。\n\n位置會記住，下次不用再傳。\n想刪掉時，打「清除位置」。"
         ),
         Quick::Location,
+    )
+}
+
+pub fn location_cleared() -> Value {
+    text(
+        "已經刪掉你的位置。\n下次查附近時，再傳一次就好。",
+        Quick::None,
     )
 }
 

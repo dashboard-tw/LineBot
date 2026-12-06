@@ -72,10 +72,16 @@ impl App {
 
     async fn run(&self, user: &str, feature: Feature) -> Value {
         match feature.need() {
-            Need::Location => {
-                self.remember(user, feature);
-                messages::ask_location(feature.place_word())
-            }
+            Need::Location => match self.store.location(user).await {
+                Some(at) => {
+                    let ctx = self.ctx();
+                    self.render(features::at_location(&ctx, feature, at)).await
+                }
+                None => {
+                    self.remember(user, feature);
+                    messages::ask_location(feature.place_word())
+                }
+            },
             Need::County => match self.saved_county(user).await {
                 Some(c) => {
                     let ctx = self.ctx();
@@ -103,6 +109,9 @@ impl App {
     }
 
     async fn on_location(&self, user: &str, at: Point) -> Value {
+        if let Err(e) = self.store.set_location(user, at).await {
+            tracing::error!("save location failed: {e}");
+        }
         let feature = self
             .take_pending(user)
             .filter(|f| matches!(f.need(), Need::Location))
@@ -115,6 +124,12 @@ impl App {
         let key = key.trim();
         if matches!(key, "county" | "換縣市" | "選縣市") {
             return Some(messages::ask_county());
+        }
+        if matches!(key, "clear_location" | "清除位置" | "刪除位置") {
+            if let Err(e) = self.store.clear_location(user).await {
+                tracing::error!("clear location failed: {e}");
+            }
+            return Some(messages::location_cleared());
         }
         if let Some(feature) = Feature::from_key(key) {
             return Some(self.run(user, feature).await);
