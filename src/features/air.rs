@@ -52,6 +52,7 @@ pub async fn card(ctx: &Ctx<'_>, county: County) -> Card {
         more_url: format!("{SITE}/aqi"),
         buttons: vec![("換縣市".into(), "county".into())],
         quick: Quick::None,
+        swipe: false,
     }
 }
 

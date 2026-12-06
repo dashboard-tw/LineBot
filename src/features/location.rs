@@ -53,7 +53,13 @@ fn card(
         more_url: format!("{SITE}{page}"),
         buttons: vec![],
         quick: Quick::Place,
+        swipe: false,
     }
+}
+
+fn swipe(mut c: Card) -> Card {
+    c.swipe = true;
+    c
 }
 
 fn outside(ctx: &Ctx<'_>, title: &str, page: &str) -> Card {
@@ -301,7 +307,7 @@ pub async fn aed(ctx: &Ctx<'_>, at: Point) -> Card {
     s.spots = spots;
     let mut sources = Sources::default();
     sources.add(&rows);
-    card(ctx, "附近的 AED".into(), vec![s], sources, "/nearby")
+    swipe(card(ctx, "附近的 AED".into(), vec![s], sources, "/nearby"))
 }
 
 pub async fn medical(ctx: &Ctx<'_>, at: Point) -> Card {
@@ -318,13 +324,13 @@ pub async fn medical(ctx: &Ctx<'_>, at: Point) -> Card {
     let (p, h) = medical_sections(data(&rows), &town, ctx.now.date_naive());
     let mut sources = Sources::default();
     sources.add(&rows);
-    card(
+    swipe(card(
         ctx,
         format!("{}{}的藥局和醫院", town.county.name, town.name),
         vec![p, h],
         sources,
         "/facility",
-    )
+    ))
 }
 
 pub async fn shelter(ctx: &Ctx<'_>, at: Point) -> Card {
@@ -348,7 +354,13 @@ pub async fn shelter(ctx: &Ctx<'_>, at: Point) -> Card {
     s.spots = spots;
     let mut sources = Sources::default();
     sources.add(&rows);
-    card(ctx, "附近的避難處所".into(), vec![s], sources, "/nearby")
+    swipe(card(
+        ctx,
+        "附近的避難處所".into(),
+        vec![s],
+        sources,
+        "/nearby",
+    ))
 }
 
 fn warning_rank(w: &str) -> u8 {
@@ -482,7 +494,13 @@ pub async fn ltc(ctx: &Ctx<'_>, at: Point) -> Card {
     s.spots = spots;
     let mut sources = Sources::default();
     sources.add(&rows);
-    card(ctx, "附近的長照據點".into(), vec![s], sources, "/facility")
+    swipe(card(
+        ctx,
+        "附近的長照據點".into(),
+        vec![s],
+        sources,
+        "/facility",
+    ))
 }
 
 #[cfg(test)]

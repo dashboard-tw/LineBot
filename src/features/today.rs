@@ -51,6 +51,7 @@ pub async fn overview(ctx: &Ctx<'_>, county: County) -> Card {
         more_url: county_url(&county),
         buttons: change_county(),
         quick: Quick::None,
+        swipe: false,
     }
 }
 
@@ -117,6 +118,7 @@ pub async fn weather(ctx: &Ctx<'_>, county: County) -> Card {
         more_url: format!("{SITE}/weather"),
         buttons: change_county(),
         quick: Quick::None,
+        swipe: false,
     }
 }
 
@@ -146,6 +148,7 @@ pub async fn outage(ctx: &Ctx<'_>, county: County) -> Card {
         more_url: format!("{SITE}/outage"),
         buttons: change_county(),
         quick: Quick::None,
+        swipe: false,
     }
 }
 

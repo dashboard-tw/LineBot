@@ -39,6 +39,7 @@ fn card(
         more_url: format!("{SITE}{page}"),
         buttons: vec![("換縣市".into(), "county".into())],
         quick: Quick::None,
+        swipe: false,
     }
 }
 
@@ -339,6 +340,7 @@ pub async fn shelter(ctx: &Ctx<'_>, county: County) -> Card {
     );
     c.buttons
         .insert(0, ("找離我最近的".into(), "shelter_near".into()));
+    c.swipe = true;
     c
 }
 

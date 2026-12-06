@@ -23,6 +23,7 @@ pub struct Card {
     pub more_url: String,
     pub buttons: Vec<(String, String)>,
     pub quick: Quick,
+    pub swipe: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,7 +202,137 @@ fn section_box(s: &Section, public_url: &str) -> Value {
     })
 }
 
+const MAX_BUBBLES: usize = 12;
+
+fn source_text(c: &Card) -> String {
+    if c.sources.is_empty() {
+        "資料整理：臺灣儀表板".to_string()
+    } else {
+        format!("資料來源：{}，經臺灣儀表板整理", c.sources.join("、"))
+    }
+}
+
+fn alt_text(c: &Card) -> String {
+    format!(
+        "{}：{}",
+        c.title,
+        c.sections
+            .iter()
+            .map(|s| format!("{} {}", s.title, s.headline))
+            .collect::<Vec<_>>()
+            .join("，")
+    )
+    .chars()
+    .take(390)
+    .collect()
+}
+
+fn footer_buttons(c: &Card) -> Vec<Value> {
+    let mut footer = vec![json!({
+        "type": "button", "style": "primary", "color": BLUE, "height": "md",
+        "action": {"type": "uri", "label": "看更多", "uri": c.more_url}
+    })];
+    for (label, data) in &c.buttons {
+        footer.push(json!({
+            "type": "button", "style": "secondary", "height": "md",
+            "action": {"type": "postback", "label": label, "data": data, "displayText": label}
+        }));
+    }
+    footer
+}
+
+fn spot_bubble(title: &str, spot: &Spot, i: usize, n: usize, public_url: &str) -> Value {
+    let (distance, rest) = match spot.lines.split_first() {
+        Some((d, rest)) if d.starts_with("約 ") => (Some(d), rest),
+        _ => (None, spot.lines.as_slice()),
+    };
+    let order = if distance.is_some() {
+        format!("第 {} 近，共 {n} 個", i + 1)
+    } else {
+        format!("第 {} 個，共 {n} 個", i + 1)
+    };
+    let mut body = vec![];
+    if let Some(d) = distance {
+        body.push(json!({"type": "text", "text": d, "size": "xl", "weight": "bold", "color": BLUE, "wrap": true}));
+    }
+    body.push(json!({"type": "text", "text": spot.name, "size": "lg", "weight": "bold", "color": INK, "wrap": true}));
+    for line in rest {
+        body.push(json!({"type": "text", "text": line, "size": "md", "color": GRAY, "wrap": true}));
+    }
+    let mut bubble = json!({
+        "type": "bubble",
+        "size": "kilo",
+        "header": {
+            "type": "box", "layout": "vertical", "paddingAll": "lg", "backgroundColor": HEADER_BG,
+            "contents": [
+                {"type": "text", "text": title, "size": "lg", "weight": "bold", "color": "#ffffff", "wrap": true},
+                {"type": "text", "text": order, "size": "sm", "color": HEADER_SUB}
+            ]
+        },
+        "body": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "lg", "contents": body}
+    });
+    if let Some(place) = spot.map.as_ref().filter(|p| p.has_target()) {
+        bubble["footer"] = json!({
+            "type": "box", "layout": "vertical", "paddingAll": "lg", "paddingTop": "none",
+            "contents": [{
+                "type": "button", "style": "primary", "color": BLUE, "height": "md",
+                "action": {"type": "uri", "label": "開地圖", "uri": place.link(public_url)}
+            }]
+        });
+    }
+    bubble
+}
+
+fn swipe_card(c: &Card, public_url: &str) -> Option<Value> {
+    let with_spots: Vec<&Section> = c.sections.iter().filter(|s| !s.spots.is_empty()).collect();
+    if !c.swipe || with_spots.is_empty() {
+        return None;
+    }
+    let mut bubbles = vec![];
+    for s in &with_spots {
+        let title = if c.sections.len() == 1 {
+            c.title.as_str()
+        } else {
+            s.title
+        };
+        for (i, spot) in s.spots.iter().enumerate() {
+            if bubbles.len() + 1 < MAX_BUBBLES {
+                bubbles.push(spot_bubble(title, spot, i, s.spots.len(), public_url));
+            }
+        }
+    }
+    let mut last = vec![
+        json!({"type": "text", "text": c.title, "size": "lg", "weight": "bold", "color": INK, "wrap": true}),
+    ];
+    for s in c.sections.iter().filter(|s| s.spots.is_empty()) {
+        last.push(json!({"type": "text", "text": format!("{}：{}", s.title, s.headline), "size": "md", "color": INK, "wrap": true}));
+    }
+    last.push(json!({"type": "text", "text": "到臺灣儀表板看地圖和完整清單。", "size": "md", "color": INK, "wrap": true}));
+    last.push(json!({"type": "text", "text": format!("{} 查詢", c.now.format("%-m/%-d %H:%M")), "size": "sm", "color": GRAY}));
+    last.push(
+        json!({"type": "text", "text": source_text(c), "size": "sm", "color": GRAY, "wrap": true}),
+    );
+    bubbles.push(json!({
+        "type": "bubble",
+        "size": "kilo",
+        "body": {"type": "box", "layout": "vertical", "spacing": "md", "paddingAll": "lg", "contents": last},
+        "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "lg", "paddingTop": "none", "contents": footer_buttons(c)}
+    }));
+    let mut m = json!({
+        "type": "flex",
+        "altText": alt_text(c),
+        "contents": {"type": "carousel", "contents": bubbles}
+    });
+    if let Some(q) = quick_reply(c.quick) {
+        m["quickReply"] = q;
+    }
+    Some(m)
+}
+
 pub fn card(c: &Card, public_url: &str) -> Value {
+    if let Some(m) = swipe_card(c, public_url) {
+        return m;
+    }
     let header = json!({
         "type": "box", "layout": "vertical", "paddingAll": "lg", "backgroundColor": HEADER_BG,
         "contents": [
@@ -219,36 +350,12 @@ pub fn card(c: &Card, public_url: &str) -> Value {
         .iter()
         .map(|s| section_box(s, public_url))
         .collect();
-    let source = if c.sources.is_empty() {
-        "資料整理：臺灣儀表板".to_string()
-    } else {
-        format!("資料來源：{}，經臺灣儀表板整理", c.sources.join("、"))
-    };
-    body.push(json!({"type": "text", "text": source, "size": "sm", "color": GRAY, "wrap": true, "margin": "lg"}));
+    body.push(json!({"type": "text", "text": source_text(c), "size": "sm", "color": GRAY, "wrap": true, "margin": "lg"}));
 
-    let mut footer = vec![json!({
-        "type": "button", "style": "primary", "color": BLUE, "height": "md",
-        "action": {"type": "uri", "label": "看更多", "uri": c.more_url}
-    })];
-    for (label, data) in &c.buttons {
-        footer.push(json!({
-            "type": "button", "style": "secondary", "height": "md",
-            "action": {"type": "postback", "label": label, "data": data, "displayText": label}
-        }));
-    }
-
-    let alt = format!(
-        "{}：{}",
-        c.title,
-        c.sections
-            .iter()
-            .map(|s| format!("{} {}", s.title, s.headline))
-            .collect::<Vec<_>>()
-            .join("，")
-    );
+    let footer = footer_buttons(c);
     let mut m = json!({
         "type": "flex",
-        "altText": alt.chars().take(390).collect::<String>(),
+        "altText": alt_text(c),
         "contents": {
             "type": "bubble",
             "size": "mega",
@@ -302,6 +409,7 @@ mod tests {
             more_url: format!("{SITE}/county/63000"),
             buttons: vec![("換縣市".into(), "county".into())],
             quick: Quick::Counties,
+            swipe: false,
         }
     }
 
@@ -365,5 +473,33 @@ mod tests {
         assert!(text.contains("資料來源：交通部中央氣象署，經臺灣儀表板整理"));
         assert!(text.contains("看更多"));
         assert!(text.contains("換縣市"));
+    }
+
+    #[test]
+    fn place_lists_become_swipeable_cards() {
+        let mut c = sample();
+        c.swipe = true;
+        let m = serde_json::to_value(to_sdk(card(&c, PUBLIC)).unwrap()).unwrap();
+        let bubbles = m["contents"]["contents"].as_array().unwrap();
+        assert_eq!(m["contents"]["type"], "carousel");
+        assert_eq!(bubbles.len(), 2);
+        let first = bubbles[0].to_string();
+        assert!(first.contains("約 350 公尺"));
+        assert!(first.contains("第 1 近，共 1 個"));
+        assert!(first.contains("開地圖"));
+        let last = bubbles[1].to_string();
+        assert!(last.contains("資料來源：交通部中央氣象署，經臺灣儀表板整理"));
+        assert!(last.contains("看更多"));
+        assert!(last.contains("換縣市"));
+        assert!(!m["quickReply"]["items"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn swipe_without_places_stays_one_card() {
+        let mut c = sample();
+        c.swipe = true;
+        c.sections.retain(|s| s.spots.is_empty());
+        let m = card(&c, PUBLIC);
+        assert_eq!(m["contents"]["type"], "bubble");
     }
 }
