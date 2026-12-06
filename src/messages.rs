@@ -136,65 +136,78 @@ pub fn help() -> Value {
     )
 }
 
+const HEADER_BG: &str = "#e6f0fb";
+const SECTION_BG: &str = "#f1f5f9";
+
 fn spot_box(spot: &Spot, public_url: &str) -> Value {
     let mut contents = vec![json!({
-        "type": "text", "text": spot.name, "size": "lg", "weight": "bold", "color": INK, "wrap": true
+        "type": "text", "text": spot.name, "size": "md", "weight": "bold", "color": INK, "wrap": true
     })];
     for line in &spot.lines {
         contents
-            .push(json!({"type": "text", "text": line, "size": "md", "color": GRAY, "wrap": true}));
+            .push(json!({"type": "text", "text": line, "size": "sm", "color": GRAY, "wrap": true}));
     }
     if let Some(place) = spot.map.as_ref().filter(|p| p.has_target()) {
         contents.push(json!({
             "type": "button",
             "style": "secondary",
+            "color": "#ffffff",
             "height": "sm",
             "margin": "sm",
             "action": {"type": "uri", "label": "開地圖", "uri": place.link(public_url)}
         }));
     }
     json!({
-        "type": "box", "layout": "vertical", "spacing": "xs", "margin": "lg",
-        "paddingAll": "md", "backgroundColor": "#f2f5f9", "cornerRadius": "md",
+        "type": "box", "layout": "vertical", "spacing": "xs", "margin": "md",
         "contents": contents
     })
 }
 
 fn section_box(s: &Section, public_url: &str) -> Value {
     let mut contents = vec![
-        json!({"type": "text", "text": s.title, "size": "md", "weight": "bold", "color": BLUE}),
-        json!({"type": "text", "text": s.headline, "size": "xl", "weight": "bold", "color": INK, "wrap": true}),
+        json!({"type": "text", "text": s.title, "size": "sm", "weight": "bold", "color": BLUE}),
+        json!({"type": "text", "text": s.headline, "size": "lg", "weight": "bold", "color": INK, "wrap": true}),
     ];
     for line in &s.lines {
         contents
-            .push(json!({"type": "text", "text": line, "size": "lg", "color": INK, "wrap": true}));
+            .push(json!({"type": "text", "text": line, "size": "md", "color": INK, "wrap": true}));
     }
-    for spot in &s.spots {
+    for (i, spot) in s.spots.iter().enumerate() {
+        if i > 0 {
+            contents.push(json!({"type": "separator", "margin": "md", "color": "#d6dde6"}));
+        }
         contents.push(spot_box(spot, public_url));
     }
-    json!({"type": "box", "layout": "vertical", "spacing": "xs", "margin": "lg", "contents": contents})
+    json!({
+        "type": "box", "layout": "vertical", "spacing": "xs", "margin": "md",
+        "paddingAll": "md", "backgroundColor": SECTION_BG, "cornerRadius": "md",
+        "contents": contents
+    })
 }
 
 pub fn card(c: &Card, public_url: &str) -> Value {
-    let mut body = vec![
-        json!({"type": "text", "text": c.title, "size": "xxl", "weight": "bold", "color": INK, "wrap": true}),
-        json!({
-            "type": "text",
-            "text": format!("{} 查詢", c.now.format("%-m/%-d %H:%M")),
-            "size": "md",
-            "color": GRAY
-        }),
-    ];
-    for s in &c.sections {
-        body.push(json!({"type": "separator", "margin": "lg"}));
-        body.push(section_box(s, public_url));
-    }
+    let header = json!({
+        "type": "box", "layout": "vertical", "paddingAll": "lg", "backgroundColor": HEADER_BG,
+        "contents": [
+            {"type": "text", "text": c.title, "size": "xl", "weight": "bold", "color": INK, "wrap": true},
+            {
+                "type": "text",
+                "text": format!("{} 查詢", c.now.format("%-m/%-d %H:%M")),
+                "size": "sm",
+                "color": GRAY
+            }
+        ]
+    });
+    let mut body: Vec<Value> = c
+        .sections
+        .iter()
+        .map(|s| section_box(s, public_url))
+        .collect();
     let source = if c.sources.is_empty() {
         "資料整理：臺灣儀表板".to_string()
     } else {
         format!("資料來源：{}，經臺灣儀表板整理", c.sources.join("、"))
     };
-    body.push(json!({"type": "separator", "margin": "lg"}));
     body.push(json!({"type": "text", "text": source, "size": "sm", "color": GRAY, "wrap": true, "margin": "lg"}));
 
     let mut footer = vec![json!({
@@ -222,9 +235,10 @@ pub fn card(c: &Card, public_url: &str) -> Value {
         "altText": alt.chars().take(390).collect::<String>(),
         "contents": {
             "type": "bubble",
-            "size": "giga",
-            "body": {"type": "box", "layout": "vertical", "paddingAll": "xl", "contents": body},
-            "footer": {"type": "box", "layout": "vertical", "spacing": "md", "contents": footer}
+            "size": "mega",
+            "header": header,
+            "body": {"type": "box", "layout": "vertical", "paddingAll": "lg", "paddingTop": "md", "contents": body},
+            "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "paddingAll": "lg", "paddingTop": "none", "contents": footer}
         }
     });
     if let Some(q) = quick_reply(c.quick) {
