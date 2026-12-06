@@ -61,15 +61,34 @@ pub fn text(body: &str, quick: Quick) -> Value {
     m
 }
 
-pub fn welcome() -> Value {
-    text(
-        "歡迎使用臺灣儀表板。\n\n\
-         請打你住的縣市，例如「台北」或「高雄」。\n\
-         也可以直接按下面的按鈕。\n\n\
-         選好之後，按下方的選單就能看天氣、空氣品質、停水停電和地震。\n\n\
-         臺灣儀表板是雲際科技工作室的公益專案，不隸屬於任何政府機關。",
-        Quick::Counties,
-    )
+pub fn welcome(public_url: &str) -> Value {
+    let para =
+        |t: &str| json!({"type": "text", "text": t, "size": "lg", "color": INK, "wrap": true});
+    json!({
+        "type": "flex",
+        "altText": "歡迎使用臺灣儀表板。請打你住的縣市，例如「台北」或「高雄」。",
+        "contents": {
+            "type": "bubble",
+            "size": "giga",
+            "hero": {
+                "type": "image",
+                "url": format!("{public_url}/welcome.png?v=1"),
+                "size": "full",
+                "aspectRatio": "1:1",
+                "aspectMode": "fit"
+            },
+            "body": {
+                "type": "box", "layout": "vertical", "spacing": "lg", "paddingAll": "xl",
+                "contents": [
+                    {"type": "text", "text": "歡迎使用臺灣儀表板。", "size": "xl", "weight": "bold", "color": INK, "wrap": true},
+                    para("請打你住的縣市，例如「台北」或「高雄」。也可以直接按下面的按鈕。"),
+                    para("選好之後，按下方的選單就能看天氣、空氣品質、停水停電和地震。"),
+                    {"type": "text", "text": "臺灣儀表板是雲際科技工作室的公益專案，不隸屬於任何政府機關。", "size": "sm", "color": GRAY, "wrap": true}
+                ]
+            }
+        },
+        "quickReply": quick_reply(Quick::Counties)
+    })
 }
 
 pub fn ask_county() -> Value {
@@ -241,7 +260,7 @@ mod tests {
     #[test]
     fn every_message_converts_to_sdk_type() {
         for m in [
-            welcome(),
+            welcome(PUBLIC),
             ask_county(),
             help(),
             ask_location("AED"),
@@ -253,6 +272,17 @@ mod tests {
             assert_eq!(back["type"], original["type"]);
             assert!(!back["quickReply"]["items"].as_array().unwrap().is_empty());
         }
+    }
+
+    #[test]
+    fn welcome_shows_guide_image_from_our_site() {
+        let m = serde_json::to_value(to_sdk(welcome(PUBLIC)).unwrap()).unwrap();
+        assert_eq!(m["type"], "flex");
+        assert_eq!(
+            m["contents"]["hero"]["url"],
+            "https://line.dashboard.tw/welcome.png?v=1"
+        );
+        assert!(m.to_string().contains("不隸屬於任何政府機關"));
     }
 
     #[test]

@@ -3,6 +3,7 @@ use axum::response::IntoResponse;
 
 const INDEX: &str = include_str!("../web/index.html");
 const AVATAR: &[u8] = include_bytes!("../web/avatar.png");
+const WELCOME: &[u8] = include_bytes!("../web/welcome.png");
 const CSP: &str = "default-src 'none'; img-src 'self' https://qr-official.line.me https://scdn.line-apps.com; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 pub async fn index() -> impl IntoResponse {
@@ -25,6 +26,16 @@ pub async fn avatar() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=86400"),
         ],
         AVATAR,
+    )
+}
+
+pub async fn welcome() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        WELCOME,
     )
 }
 

@@ -151,7 +151,8 @@ impl App {
     async fn handle(&self, event: Event) {
         match event {
             Event::FollowEvent(e) => {
-                self.reply(e.reply_token, messages::welcome()).await;
+                self.reply(e.reply_token, messages::welcome(&self.public_url))
+                    .await;
             }
             Event::UnfollowEvent(e) => {
                 if let Some(id) = user_id(&e.source) {

@@ -73,6 +73,7 @@ async fn main() {
     let router = Router::new()
         .route("/", get(home::index))
         .route("/avatar.png", get(home::avatar))
+        .route("/welcome.png", get(home::welcome))
         .route("/callback", post(app::callback))
         .route("/map", get(maplink::handler))
         .route("/healthz", get(|| async { "ok" }))
