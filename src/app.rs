@@ -20,6 +20,7 @@ use crate::county::{self, County};
 use crate::dashboard::Dashboard;
 use crate::features::{self, Ctx, Feature, Need};
 use crate::geo::Point;
+use crate::limit::Limiter;
 use crate::messages::{self, Card, Quick};
 use crate::report::Time;
 use crate::store::Store;
@@ -34,6 +35,7 @@ pub struct App {
     pub store: Store,
     pub public_url: String,
     pub pending: Mutex<HashMap<String, (Feature, Instant)>>,
+    pub limiter: Limiter,
 }
 
 fn taiwan_now() -> Time {
@@ -196,6 +198,16 @@ impl App {
                 let (Some(token), Some(id)) = (e.reply_token, user_id(&e.source)) else {
                     return;
                 };
+                let key = match e.message.as_ref() {
+                    MessageContent::TextMessageContent(t) => t.text.trim().to_string(),
+                    MessageContent::LocationMessageContent(l) => {
+                        format!("location:{},{}", l.latitude, l.longitude)
+                    }
+                    _ => "other".to_string(),
+                };
+                if !self.limiter.allow(id, &key) {
+                    return;
+                }
                 let (reply, read) = match e.message.as_ref() {
                     MessageContent::TextMessageContent(t) => {
                         let (reply, ok) = self.on_text(id, &t.text).await;
@@ -223,6 +235,9 @@ impl App {
                 let (Some(token), Some(id)) = (e.reply_token, user_id(&e.source)) else {
                     return;
                 };
+                if !self.limiter.allow(id, data) {
+                    return;
+                }
                 let reply = match self.on_key(id, data).await {
                     Some(r) => r,
                     None => messages::help(),

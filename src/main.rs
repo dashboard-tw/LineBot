@@ -4,6 +4,7 @@ mod dashboard;
 mod features;
 mod geo;
 mod home;
+mod limit;
 mod maplink;
 mod messages;
 mod report;
@@ -68,6 +69,7 @@ async fn main() {
         store,
         public_url: public_url.trim_end_matches('/').to_string(),
         pending: Mutex::new(HashMap::new()),
+        limiter: limit::Limiter::default(),
     });
 
     let router = Router::new()
