@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde_json::Value;
 
 use super::{Ctx, Sources, data, minutes};
@@ -139,11 +140,15 @@ fn facility_spot(r: &Value) -> Option<Spot> {
     })
 }
 
-pub fn medical_sections(rows: &[Value], town: &Town) -> (Section, Section) {
-    let open: Vec<&Value> = rows
-        .iter()
-        .filter(|r| text(r, "contract_end").is_none())
-        .collect();
+fn still_open(row: &Value, today: NaiveDate) -> bool {
+    match text(row, "contract_end") {
+        None => true,
+        Some(end) => NaiveDate::parse_from_str(end, "%Y-%m-%d").map_or(true, |d| d >= today),
+    }
+}
+
+pub fn medical_sections(rows: &[Value], town: &Town, today: NaiveDate) -> (Section, Section) {
+    let open: Vec<&Value> = rows.iter().filter(|r| still_open(r, today)).collect();
     let in_town = |r: &&Value| text(r, "address").is_some_and(|a| same_town(a, &town.name));
 
     let pharmacies: Vec<Spot> = open
@@ -305,7 +310,7 @@ pub async fn medical(ctx: &Ctx<'_>, at: Point) -> Card {
             minutes(7 * 24 * 60),
         )
         .await;
-    let (p, h) = medical_sections(data(&rows), &town);
+    let (p, h) = medical_sections(data(&rows), &town, ctx.now.date_naive());
     let mut sources = Sources::default();
     sources.add(&rows);
     card(
@@ -383,16 +388,20 @@ mod tests {
         assert!(s[0].map.as_ref().unwrap().has_target());
     }
 
+    fn today() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, 6).unwrap()
+    }
+
     #[test]
     fn medical_uses_town_and_skips_closed() {
         let rows = vec![
             json!({"name":"關了的藥局","level":"pharmacy","address":"台北市中正區甲路1號","contract_end":"2025-01-01"}),
-            json!({"name":"好藥局","level":"pharmacy","address":"台北市中正區乙路2號","phone":"02-1234-5678"}),
+            json!({"name":"好藥局","level":"pharmacy","address":"台北市中正區乙路2號","phone":"02-1234-5678","contract_end":"2028-02-29"}),
             json!({"name":"別區藥局","level":"pharmacy","address":"臺北市大安區丙路3號"}),
             json!({"name":"臺大醫院","level":"medical_center","address":"臺北市中正區中山南路7號"}),
             json!({"name":"診所","level":"clinic","address":"臺北市中正區丁路4號"}),
         ];
-        let (p, h) = medical_sections(&rows, &zhongzheng());
+        let (p, h) = medical_sections(&rows, &zhongzheng(), today());
         let names: Vec<&str> = p.spots.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["好藥局"]);
         assert_eq!(p.spots[0].lines[0], "電話 02-1234-5678");
@@ -406,7 +415,7 @@ mod tests {
             json!({"name":"區域醫院","level":"regional","address":"臺北市大安區甲路1號"}),
             json!({"name":"地區醫院","level":"district","address":"臺北市大安區乙路2號"}),
         ];
-        let (_, h) = medical_sections(&rows, &zhongzheng());
+        let (_, h) = medical_sections(&rows, &zhongzheng(), today());
         assert_eq!(h.headline, "臺北市的大醫院");
         assert_eq!(h.spots.len(), 1);
     }
