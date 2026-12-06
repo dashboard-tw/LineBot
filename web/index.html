@@ -7,7 +7,7 @@
 <meta name="description" content="在 LINE 查你住的縣市的天氣、空氣品質、停水停電和地震。">
 <link rel="icon" href="avatar.png">
 <style>
-:root { --green: #06c755; --green-dark: #05a647; --text: #111; --sub: #555; --line: #e6e8eb; --bg: #f2f3f5; }
+:root { --green: #06c755; --text: #111; --sub: #555; --line: #e6e8eb; --bg: #f2f3f5; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; font-size: 19px; line-height: 1.7; }
@@ -18,10 +18,9 @@ a { color: inherit; }
 .avatar { width: 112px; height: 112px; border-radius: 50%; display: block; margin: 0 auto 16px; }
 h1 { font-size: 26px; margin: 0; line-height: 1.4; }
 .status { color: var(--sub); margin: 4px 0 24px; }
-.add { display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--green); color: #fff; text-decoration: none; font-size: 22px; font-weight: 700; height: 60px; border-radius: 12px; }
-.add:hover, .add:focus-visible { background: var(--green-dark); }
+.add { display: flex; justify-content: center; align-items: center; height: 60px; background: #00b900; border-radius: 12px; }
 .add:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
-.add svg { width: 28px; height: 28px; }
+.add img { width: 193px; height: 60px; }
 .id { color: var(--sub); font-size: 16px; margin: 12px 0 0; }
 .qr { display: none; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }
 .qr img { width: 180px; height: 180px; display: block; margin: 0 auto 8px; }
@@ -64,7 +63,7 @@ footer p { margin: 0 0 4px; }
     <img class="avatar" src="avatar.png" alt="" width="112" height="112">
     <h1>臺灣儀表板 生活查詢</h1>
     <p class="status">天氣、空氣品質、停水停電查詢</p>
-    <a class="add" href="https://line.me/R/ti/p/@001pffsf"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 .9l-.1.9c0 .3-.2 1 .9.6 1.1-.5 5.9-3.5 8.1-6 1.5-1.6 2.2-3.3 2.2-4.8C22 6.6 17.5 3 12 3z"/></svg>加入好友</a>
+    <a class="add" href="https://line.me/R/ti/p/@001pffsf"><img src="https://scdn.line-apps.com/n/line_add_friends/btn/zh-Hant.png" alt="加入好友" width="193" height="60"></a>
     <p class="id">LINE ID：@001pffsf</p>
     <div class="qr">
       <img src="https://qr-official.line.me/gs/M_001pffsf_GW.png?oat_content=qr" alt="加入好友的行動條碼" width="180" height="180">
