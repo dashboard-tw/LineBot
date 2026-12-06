@@ -65,10 +65,7 @@ fn outside(ctx: &Ctx<'_>, title: &str, page: &str) -> Card {
 }
 
 fn registry(dataset: &str, county: &County) -> String {
-    format!(
-        "/datasets/{dataset}/latest?county={}",
-        county.code
-    )
+    format!("/datasets/{dataset}/latest?county={}", county.code)
 }
 
 fn same_town(addr: &str, town: &str) -> bool {

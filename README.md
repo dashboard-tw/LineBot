@@ -45,6 +45,7 @@ cargo run
 
 | 路徑 | 用途 |
 |---|---|
+| `/` | 首頁，加入好友的按鈕和行動條碼 |
 | `/callback` | LINE webhook |
 | `/map` | 依手機系統轉到 Apple 地圖或 Google 地圖 |
 | `/healthz` | 健康檢查 |

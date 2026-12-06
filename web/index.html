@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>臺灣儀表板 生活查詢｜LINE 官方帳號</title>
+<meta name="description" content="在 LINE 查你住的縣市的天氣、空氣品質、停水停電和地震。">
+<link rel="icon" href="avatar.png">
+<style>
+:root { --green: #06c755; --green-dark: #05a647; --text: #111; --sub: #555; --line: #e6e8eb; --bg: #f2f3f5; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; font-size: 19px; line-height: 1.7; }
+a { color: inherit; }
+.page { max-width: 480px; margin: 0 auto; padding: 32px 16px 40px; }
+.card { background: #fff; border-radius: 16px; padding: 28px 24px; margin-bottom: 12px; }
+.profile { text-align: center; padding-top: 36px; }
+.avatar { width: 112px; height: 112px; border-radius: 50%; display: block; margin: 0 auto 16px; }
+h1 { font-size: 26px; margin: 0; line-height: 1.4; }
+.status { color: var(--sub); margin: 4px 0 24px; }
+.add { display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--green); color: #fff; text-decoration: none; font-size: 22px; font-weight: 700; height: 60px; border-radius: 12px; }
+.add:hover, .add:focus-visible { background: var(--green-dark); }
+.add:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.add svg { width: 28px; height: 28px; }
+.id { color: var(--sub); font-size: 16px; margin: 12px 0 0; }
+.qr { display: none; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 24px; }
+.qr img { width: 180px; height: 180px; display: block; margin: 0 auto 8px; }
+.qr p { margin: 0; color: var(--sub); font-size: 16px; }
+h2 { font-size: 20px; margin: 0 0 16px; }
+ol { list-style: none; margin: 0; padding: 0; }
+ol li { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+ol li:first-child { border-top: 0; padding-top: 0; }
+.n { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 17px; margin-top: 2px; }
+ol strong { display: block; }
+ol span { color: var(--sub); font-size: 17px; }
+.list p { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+.list p:first-of-type { border-top: 0; padding-top: 0; }
+footer { color: var(--sub); font-size: 14px; text-align: center; padding: 12px 8px 0; }
+footer p { margin: 0 0 4px; }
+@media (min-width: 900px) {
+  html, body { height: 100%; }
+  .page { max-width: 1000px; min-height: 100%; display: flex; flex-direction: column; padding: 16px 24px 12px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; margin: auto 0; }
+  .cols .card { margin-bottom: 0; }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .side .card { flex: 1; }
+  .profile { display: flex; flex-direction: column; justify-content: center; padding-top: 20px; }
+  .qr { display: block; margin-top: 16px; padding-top: 16px; }
+  .card { padding: 20px 24px; }
+  .avatar { width: 96px; height: 96px; margin-bottom: 12px; }
+  .status { margin-bottom: 18px; }
+  .qr img { width: 150px; height: 150px; }
+  h2 { margin-bottom: 10px; }
+  ol li { padding: 9px 0; }
+  .list p { padding: 7px 0; }
+  footer { padding-top: 10px; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="cols">
+  <section class="card profile">
+    <img class="avatar" src="avatar.png" alt="" width="112" height="112">
+    <h1>臺灣儀表板 生活查詢</h1>
+    <p class="status">天氣、空氣品質、停水停電查詢</p>
+    <a class="add" href="https://line.me/R/ti/p/@001pffsf"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 .9l-.1.9c0 .3-.2 1 .9.6 1.1-.5 5.9-3.5 8.1-6 1.5-1.6 2.2-3.3 2.2-4.8C22 6.6 17.5 3 12 3z"/></svg>加入好友</a>
+    <p class="id">LINE ID：@001pffsf</p>
+    <div class="qr">
+      <img src="https://qr-official.line.me/gs/M_001pffsf_GW.png?oat_content=qr" alt="加入好友的行動條碼" width="180" height="180">
+      <p>用手機的 LINE 掃描加入好友</p>
+    </div>
+  </section>
+
+  <div class="side">
+  <section class="card">
+    <h2>怎麼用</h2>
+    <ol>
+      <li><div class="n">1</div><div><strong>加入好友</strong><span>按綠色的「加入好友」按鈕。</span></div></li>
+      <li><div class="n">2</div><div><strong>打你住的縣市</strong><span>例如「台北」或「高雄」。下次會記得。</span></div></li>
+      <li><div class="n">3</div><div><strong>按聊天室下方的選單</strong><span>天氣、空氣品質、停水停電、地震都在這裡。</span></div></li>
+    </ol>
+  </section>
+
+  <section class="card list">
+    <h2>你可以放心</h2>
+    <p>免費使用。</p>
+    <p>我們不會主動傳訊息給你，只有你問的時候才會回覆。</p>
+    <p>只記住你選的縣市。傳位置查附近時，位置不會留下紀錄。</p>
+    <p>訊息裡的連結只會連到 dashboard.tw。</p>
+  </section>
+  </div>
+  </div>
+
+  <footer>
+    <p>資料來自政府開放資料，經<a href="https://dashboard.tw">臺灣儀表板</a>整理。</p>
+    <p>臺灣儀表板是雲際科技工作室的公益專案，跟政府機關沒有關係。</p>
+  </footer>
+</main>
+</body>
+</html>
