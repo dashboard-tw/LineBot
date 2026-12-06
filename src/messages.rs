@@ -136,7 +136,8 @@ pub fn help() -> Value {
     )
 }
 
-const HEADER_BG: &str = "#e6f0fb";
+const HEADER_BG: &str = INK;
+const HEADER_SUB: &str = "#b9c6d8";
 const SECTION_BG: &str = "#f1f5f9";
 
 fn spot_box(spot: &Spot, public_url: &str) -> Value {
@@ -189,12 +190,12 @@ pub fn card(c: &Card, public_url: &str) -> Value {
     let header = json!({
         "type": "box", "layout": "vertical", "paddingAll": "lg", "backgroundColor": HEADER_BG,
         "contents": [
-            {"type": "text", "text": c.title, "size": "xl", "weight": "bold", "color": INK, "wrap": true},
+            {"type": "text", "text": c.title, "size": "xl", "weight": "bold", "color": "#ffffff", "wrap": true},
             {
                 "type": "text",
                 "text": format!("{} 查詢", c.now.format("%-m/%-d %H:%M")),
                 "size": "sm",
-                "color": GRAY
+                "color": HEADER_SUB
             }
         ]
     });
