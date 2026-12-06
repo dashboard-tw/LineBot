@@ -84,7 +84,7 @@ pub fn welcome(public_url: &str) -> Value {
             "size": "giga",
             "hero": {
                 "type": "image",
-                "url": format!("{public_url}/welcome.png?v=1"),
+                "url": format!("{public_url}/welcome.png?v=2"),
                 "size": "full",
                 "aspectRatio": "1:1",
                 "aspectMode": "fit"
@@ -438,7 +438,7 @@ mod tests {
         assert_eq!(m["type"], "flex");
         assert_eq!(
             m["contents"]["hero"]["url"],
-            "https://line.dashboard.tw/welcome.png?v=1"
+            "https://line.dashboard.tw/welcome.png?v=2"
         );
         assert!(m.to_string().contains("不隸屬於任何政府機關"));
     }

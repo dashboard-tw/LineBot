@@ -209,15 +209,19 @@ impl App {
     }
 
     async fn mark_read(&self, token: Option<&String>) {
-        let Some(token) = token else { return };
+        let Some(token) = token else {
+            tracing::info!("no read token in message");
+            return;
+        };
         let request = MarkMessagesAsReadByTokenRequest::new(token.clone());
-        if let Err(e) = self
+        match self
             .line
             .messaging_api_client
             .mark_messages_as_read_by_token(request)
             .await
         {
-            tracing::warn!("mark as read failed: {e:?}");
+            Ok(()) => tracing::info!("marked as read"),
+            Err(e) => tracing::warn!("mark as read failed: {e:?}"),
         }
     }
 
