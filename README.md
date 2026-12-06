@@ -67,7 +67,7 @@ cargo run -- richmenu <資料夾>
 
 ## 授權
 
-GPLv3，見 [LICENSE](LICENSE)。
+MIT，見 [LICENSE](LICENSE)。
 
 ## 使用的套件
 
