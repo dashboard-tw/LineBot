@@ -112,10 +112,25 @@ pub fn ask_county() -> Value {
 pub fn ask_location(what: &str) -> Value {
     text(
         &format!(
-            "要找離你最近的{what}，請按下面的「傳送我的位置」。\n\n位置會記住，下次不用再傳。\n想刪掉時，打「清除位置」。"
+            "要查{what}，請按下面的「傳送我的位置」。\n\n位置會記住，下次不用再傳。\n想刪掉時，打「清除位置」。"
         ),
         Quick::Location,
     )
+}
+
+pub fn my_location(place: Option<&str>) -> Value {
+    match place {
+        Some(p) => text(
+            &format!(
+                "你記住的位置在{p}附近。\n\n要換位置，按「傳新的位置」。\n要刪掉，按「清除位置」。"
+            ),
+            Quick::Place,
+        ),
+        None => text(
+            "目前沒有記住你的位置。\n\n請按下面的「傳送我的位置」。\n位置會記住，查附近時不用再傳。",
+            Quick::Location,
+        ),
+    }
 }
 
 pub fn location_cleared() -> Value {
@@ -297,6 +312,8 @@ mod tests {
             ask_county(),
             help(),
             ask_location("AED"),
+            my_location(Some("臺北市中正區")),
+            my_location(None),
             card(&sample(), PUBLIC),
         ] {
             let original = m.clone();

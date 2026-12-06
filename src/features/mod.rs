@@ -26,6 +26,8 @@ pub enum Feature {
     Nearby,
     Medical,
     Aed,
+    Health,
+    Ltc,
 }
 
 pub enum Need {
@@ -48,23 +50,32 @@ impl Feature {
             "nearby" | "我家附近" | "附近" => Self::Nearby,
             "medical" | "藥局醫院" | "藥局" | "醫院" => Self::Medical,
             "aed" | "AED" | "Aed" => Self::Aed,
+            "health" | "冷熱提醒" | "冷熱" => Self::Health,
+            "ltc" | "長照據點" | "長照" => Self::Ltc,
             _ => return None,
         })
     }
 
     pub fn need(self) -> Need {
         match self {
-            Self::ShelterNear | Self::Nearby | Self::Medical | Self::Aed => Need::Location,
+            Self::ShelterNear
+            | Self::Nearby
+            | Self::Medical
+            | Self::Aed
+            | Self::Health
+            | Self::Ltc => Need::Location,
             _ => Need::County,
         }
     }
 
     pub fn place_word(self) -> &'static str {
         match self {
-            Self::ShelterNear => "避難處所",
-            Self::Medical => "藥局和醫院",
-            Self::Aed => "AED",
-            _ => "地點",
+            Self::ShelterNear => "離你最近的避難處所",
+            Self::Medical => "離你最近的藥局和醫院",
+            Self::Aed => "離你最近的 AED",
+            Self::Health => "你這一區的冷熱提醒",
+            Self::Ltc => "離你最近的長照據點",
+            _ => "你家附近的情況",
         }
     }
 }
@@ -112,11 +123,17 @@ pub async fn for_county(ctx: &Ctx<'_>, feature: Feature, county: County) -> Card
     }
 }
 
+pub async fn place_name(ctx: &Ctx<'_>, at: Point) -> Option<String> {
+    location::place_name(ctx, &at).await
+}
+
 pub async fn at_location(ctx: &Ctx<'_>, feature: Feature, at: Point) -> Card {
     match feature {
         Feature::Aed => location::aed(ctx, at).await,
         Feature::Medical => location::medical(ctx, at).await,
         Feature::ShelterNear => location::shelter(ctx, at).await,
+        Feature::Health => location::health(ctx, at).await,
+        Feature::Ltc => location::ltc(ctx, at).await,
         _ => location::nearby(ctx, at).await,
     }
 }
@@ -129,7 +146,7 @@ mod tests {
     fn menu_postbacks_and_words_map_to_features() {
         for key in [
             "weather", "air", "outage", "quake", "storm", "flood", "shelter", "nearby", "medical",
-            "aed",
+            "aed", "health", "ltc",
         ] {
             assert!(Feature::from_key(key).is_some(), "{key}");
         }

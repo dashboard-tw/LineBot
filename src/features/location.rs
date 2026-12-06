@@ -33,6 +33,11 @@ async fn town_at(ctx: &Ctx<'_>, at: &Point) -> Option<Town> {
     nearest_town(data(&sites), at)
 }
 
+pub async fn place_name(ctx: &Ctx<'_>, at: &Point) -> Option<String> {
+    let town = town_at(ctx, at).await?;
+    Some(format!("{}{}", town.county.name, town.name))
+}
+
 fn card(
     ctx: &Ctx<'_>,
     title: String,
@@ -346,6 +351,140 @@ pub async fn shelter(ctx: &Ctx<'_>, at: Point) -> Card {
     card(ctx, "附近的避難處所".into(), vec![s], sources, "/nearby")
 }
 
+fn warning_rank(w: &str) -> u8 {
+    match w {
+        "高危險" => 4,
+        "危險" => 3,
+        "警戒" => 2,
+        "注意" => 1,
+        _ => 0,
+    }
+}
+
+pub fn health_section(rows: &[Value], town: &Town, now: Time) -> Section {
+    let until = now + chrono::Duration::hours(48);
+    let upcoming: Vec<(&Value, Time)> = rows
+        .iter()
+        .filter(|r| text(r, "geocode") == Some(town.geocode.as_str()))
+        .filter(|r| time(r, "ends_at").is_some_and(|e| e > now))
+        .filter_map(|r| Some((r, time(r, "starts_at")?)))
+        .filter(|(_, s)| *s < until)
+        .collect();
+    let worst = |kind: &str| {
+        upcoming
+            .iter()
+            .filter(|(r, _)| text(r, "kind") == Some(kind))
+            .filter_map(|(r, s)| {
+                let w = text(r, "warning")?;
+                (warning_rank(w) > 0).then_some((*r, *s, w))
+            })
+            .max_by(|a, b| {
+                warning_rank(a.2)
+                    .cmp(&warning_rank(b.2))
+                    .then(b.1.cmp(&a.1))
+            })
+    };
+    let mut lines = vec![];
+    for (kind, name) in [("cold", "低溫"), ("heat", "高溫")] {
+        if let Some((_, start, w)) = worst(kind) {
+            lines.push(format!("{}{name}：{w}", period_label(start, now)));
+        }
+    }
+    if let Some((r, start, _)) = worst("temp_diff") {
+        let mut line = format!("{}早晚溫差大", period_label(start, now));
+        if let (Some(hi), Some(lo)) = (
+            r.get("max_temp_c").and_then(Value::as_f64),
+            r.get("min_temp_c").and_then(Value::as_f64),
+        ) {
+            line.push_str(&format!("：最高 {hi:.0} 度，最低 {lo:.0} 度"));
+        }
+        lines.push(line);
+    }
+    if upcoming.is_empty() {
+        return Section::new("冷熱提醒", NO_DATA, vec![]);
+    }
+    if lines.is_empty() {
+        return Section::new("冷熱提醒", "接下來兩天沒有冷熱提醒", vec![]);
+    }
+    Section::new("冷熱提醒", "接下來兩天有提醒", lines)
+}
+
+pub async fn health(ctx: &Ctx<'_>, at: Point) -> Card {
+    let Some(town) = town_at(ctx, &at).await else {
+        return outside(ctx, "冷熱提醒", "/");
+    };
+    let rows = ctx
+        .dash
+        .all_rows(
+            &format!("/datasets/health_weather/latest?site={}", town.geocode),
+            minutes(60),
+        )
+        .await;
+    let mut sources = Sources::default();
+    sources.add(&rows);
+    card(
+        ctx,
+        format!("{}{}的冷熱提醒", town.county.name, town.name),
+        vec![health_section(data(&rows), &town, ctx.now)],
+        sources,
+        &format!("/county/{}", town.county.code),
+    )
+}
+
+fn ltc_kind(abc: Option<&str>) -> Option<&'static str> {
+    match abc? {
+        "A" => Some("社區整合型服務中心"),
+        "B" => Some("複合型服務中心"),
+        "C" => Some("巷弄長照站"),
+        _ => None,
+    }
+}
+
+pub fn ltc_spots(rows: &[Value], at: &Point, n: usize) -> Vec<Spot> {
+    nearest(rows, at, "lat", "lon", n)
+        .into_iter()
+        .map(|(r, meters)| {
+            let name = text(r, "name").unwrap_or("長照據點").to_string();
+            let addr = text(r, "address");
+            let mut lines = vec![distance_text(meters)];
+            lines.extend(ltc_kind(text(r, "abc")).map(str::to_string));
+            lines.extend(addr.map(str::to_string));
+            Spot {
+                map: Some(Place::new(&name, addr, Point::from_row(r, "lat", "lon"))),
+                name,
+                lines,
+            }
+        })
+        .collect()
+}
+
+pub async fn ltc(ctx: &Ctx<'_>, at: Point) -> Card {
+    let Some(town) = town_at(ctx, &at).await else {
+        return outside(ctx, "附近的長照據點", "/facility");
+    };
+    let rows = ctx
+        .dash
+        .all_rows(
+            &registry("ltc_facility", &town.county),
+            minutes(7 * 24 * 60),
+        )
+        .await;
+    let spots = ltc_spots(data(&rows), &at, 3);
+    let mut s = Section::new(
+        "長照據點",
+        if spots.is_empty() {
+            NO_DATA
+        } else {
+            "離你最近的長照據點"
+        },
+        vec![],
+    );
+    s.spots = spots;
+    let mut sources = Sources::default();
+    sources.add(&rows);
+    card(ctx, "附近的長照據點".into(), vec![s], sources, "/facility")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,5 +599,47 @@ mod tests {
             s[0].lines[1..],
             ["目前開設中", "適用水災、震災", "臺北市中正區"]
         );
+    }
+
+    #[test]
+    fn health_picks_worst_warning_in_two_days() {
+        let now = DateTime::parse_from_rfc3339("2026-12-06T20:00:00+08:00").unwrap();
+        let rows = vec![
+            json!({"geocode":"63000050","kind":"cold","starts_at":"2026-12-07T06:00:00+08:00","ends_at":"2026-12-08T06:00:00+08:00","warning":"注意"}),
+            json!({"geocode":"63000050","kind":"cold","starts_at":"2026-12-07T18:00:00+08:00","ends_at":"2026-12-08T06:00:00+08:00","warning":"警戒"}),
+            json!({"geocode":"63000050","kind":"cold","starts_at":"2026-12-10T06:00:00+08:00","ends_at":"2026-12-11T06:00:00+08:00","warning":"高危險"}),
+            json!({"geocode":"63000050","kind":"heat","starts_at":"2026-12-07T12:00:00+08:00","ends_at":"2026-12-07T15:00:00+08:00","warning":null}),
+            json!({"geocode":"63000050","kind":"temp_diff","starts_at":"2026-12-07T06:00:00+08:00","ends_at":"2026-12-08T06:00:00+08:00","warning":"注意","max_temp_c":24,"min_temp_c":13}),
+        ];
+        let s = health_section(&rows, &zhongzheng(), now);
+        assert_eq!(s.headline, "接下來兩天有提醒");
+        assert_eq!(s.lines.len(), 2);
+        assert!(s.lines[0].ends_with("低溫：警戒"), "{}", s.lines[0]);
+        assert!(
+            s.lines[1].ends_with("早晚溫差大：最高 24 度，最低 13 度"),
+            "{}",
+            s.lines[1]
+        );
+
+        let calm = vec![
+            json!({"geocode":"63000050","kind":"heat","starts_at":"2026-12-07T12:00:00+08:00","ends_at":"2026-12-07T15:00:00+08:00","warning":null}),
+        ];
+        assert_eq!(
+            health_section(&calm, &zhongzheng(), now).headline,
+            "接下來兩天沒有冷熱提醒"
+        );
+        assert_eq!(health_section(&[], &zhongzheng(), now).headline, NO_DATA);
+    }
+
+    #[test]
+    fn ltc_lists_nearest_with_kind() {
+        let rows = vec![
+            json!({"name":"遠的據點","abc":"C","lat":25.1,"lon":121.6,"address":"甲"}),
+            json!({"name":"近的據點","abc":"C","lat":25.0479,"lon":121.5171,"address":"臺北市中正區乙路1號"}),
+        ];
+        let s = ltc_spots(&rows, &taipei_station(), 1);
+        assert_eq!(s[0].name, "近的據點");
+        assert_eq!(s[0].lines[1], "巷弄長照站");
+        assert!(s[0].map.as_ref().unwrap().has_target());
     }
 }

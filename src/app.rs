@@ -133,6 +133,26 @@ impl App {
             }
             return Some(messages::location_cleared());
         }
+        if matches!(key, "my_location" | "我的位置") {
+            let place = match self.store.location(user).await {
+                Some(at) => {
+                    let ctx = self.ctx();
+                    Some(
+                        features::place_name(&ctx, at)
+                            .await
+                            .unwrap_or_else(|| "臺灣以外".to_string()),
+                    )
+                }
+                None => None,
+            };
+            if place.is_none() {
+                self.remember(user, Feature::Nearby);
+            }
+            return Some(messages::my_location(place.as_deref()));
+        }
+        if matches!(key, "guide" | "使用說明" | "說明" | "怎麼用") {
+            return Some(messages::welcome(&self.public_url));
+        }
         if let Some(feature) = Feature::from_key(key) {
             return Some(self.run(user, feature).await);
         }
