@@ -4,35 +4,47 @@ use chrono::{DateTime, Duration, FixedOffset, Timelike};
 use serde_json::Value;
 
 use crate::county::County;
+use crate::maplink::Place;
 
 pub type Time = DateTime<FixedOffset>;
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub name: String,
+    pub lines: Vec<String>,
+    pub map: Option<Place>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct Section {
     pub title: &'static str,
     pub headline: String,
     pub lines: Vec<String>,
+    pub spots: Vec<Spot>,
 }
 
-#[derive(Clone, Debug)]
-pub struct Report {
-    pub county: County,
-    pub now: Time,
-    pub sections: Vec<Section>,
-    pub sources: Vec<String>,
+impl Section {
+    pub fn new(title: &'static str, headline: impl Into<String>, lines: Vec<String>) -> Self {
+        Self {
+            title,
+            headline: headline.into(),
+            lines,
+            spots: vec![],
+        }
+    }
 }
 
-const NO_DATA: &str = "目前沒有資料";
+pub const NO_DATA: &str = "目前沒有資料";
 
-fn text<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
+pub fn text<'a>(row: &'a Value, key: &str) -> Option<&'a str> {
     row.get(key)?.as_str().filter(|s| !s.trim().is_empty())
 }
 
-fn time(row: &Value, key: &str) -> Option<Time> {
+pub fn time(row: &Value, key: &str) -> Option<Time> {
     DateTime::parse_from_rfc3339(text(row, key)?).ok()
 }
 
-fn in_county(row: &Value, code: &str) -> bool {
+pub fn in_county(row: &Value, code: &str) -> bool {
     text(row, "county_code") == Some(code)
 }
 
@@ -48,7 +60,7 @@ pub fn clock(t: Time, now: Time) -> String {
     }
 }
 
-fn period_label(start: Time, now: Time) -> String {
+pub fn period_label(start: Time, now: Time) -> String {
     let start = start.with_timezone(now.offset());
     let day = match (start.date_naive() - now.date_naive()).num_days() {
         d if d <= 0 => "今天",
@@ -74,11 +86,7 @@ pub fn weather(rows: &[Value], code: &str, now: Time) -> Section {
         .collect();
     periods.sort_by_key(|(_, start)| *start);
     let Some((row, start)) = periods.first() else {
-        return Section {
-            title: "天氣",
-            headline: NO_DATA.into(),
-            lines: vec![],
-        };
+        return Section::new("天氣", NO_DATA, vec![]);
     };
     let label = period_label(*start, now);
     let headline = match text(row, "weather") {
@@ -96,11 +104,7 @@ pub fn weather(rows: &[Value], code: &str, now: Time) -> Section {
     if let Some(p) = row.get("rain_chance_pct").and_then(Value::as_i64) {
         lines.push(format!("降雨機率 {p}%"));
     }
-    Section {
-        title: "天氣",
-        headline,
-        lines,
-    }
+    Section::new("天氣", headline, lines)
 }
 
 pub fn air(rows: &[Value], site_county: &HashMap<i64, String>, code: &str) -> Section {
@@ -123,11 +127,7 @@ pub fn air(rows: &[Value], site_county: &HashMap<i64, String>, code: &str) -> Se
         }
     }
     let Some(&(top, n)) = counts.iter().max_by_key(|(_, n)| *n) else {
-        return Section {
-            title: "空氣品質",
-            headline: NO_DATA.into(),
-            lines: vec![],
-        };
+        return Section::new("空氣品質", NO_DATA, vec![]);
     };
     let total = statuses.len();
     let line = if n == total {
@@ -135,14 +135,10 @@ pub fn air(rows: &[Value], site_county: &HashMap<i64, String>, code: &str) -> Se
     } else {
         format!("{total} 個測站中有 {n} 個是{top}")
     };
-    Section {
-        title: "空氣品質",
-        headline: top.to_string(),
-        lines: vec![line],
-    }
+    Section::new("空氣品質", top.to_string(), vec![line])
 }
 
-fn district_list(raw: &str, limit: usize) -> String {
+pub fn district_list(raw: &str, limit: usize) -> String {
     let mut seen: Vec<&str> = vec![];
     for d in raw.split([',', '，', '、']).map(str::trim) {
         if !d.is_empty() && !seen.contains(&d) {
@@ -161,7 +157,7 @@ fn district_list(raw: &str, limit: usize) -> String {
     out
 }
 
-fn water_line(row: &Value, now: Time) -> String {
+pub fn water_line(row: &Value, now: Time) -> String {
     let place = text(row, "district")
         .map(|d| district_list(d, 3))
         .or_else(|| text(row, "area").map(|a| a.chars().take(20).collect()))
@@ -235,14 +231,10 @@ pub fn outage(water: &[Value], power: &[Value], code: &str, now: Time) -> Sectio
             lines.push(format!("{place}停電"));
         }
     }
-    Section {
-        title: "停水停電",
-        headline,
-        lines,
-    }
+    Section::new("停水停電", headline, lines)
 }
 
-fn intensity_in(list: &str, county: &str) -> Option<String> {
+pub fn intensity_in(list: &str, county: &str) -> Option<String> {
     list.split(['、', ','])
         .map(str::trim)
         .find_map(|item| item.strip_prefix(county))
@@ -264,11 +256,7 @@ pub fn earthquake(rows: &[Value], county: &County, now: Time) -> Section {
         .filter(|(_, at, _)| now - *at < Duration::days(7))
         .max_by_key(|(_, at, _)| *at);
     let Some((row, at, level)) = felt else {
-        return Section {
-            title: "地震",
-            headline: "最近 7 天沒有明顯的有感地震".into(),
-            lines: vec![],
-        };
+        return Section::new("地震", "最近 7 天沒有明顯的有感地震", vec![]);
     };
     let mut lines = vec![];
     if let Some(loc) = text(row, "location") {
@@ -282,11 +270,11 @@ pub fn earthquake(rows: &[Value], county: &County, now: Time) -> Section {
             None => lines.push(format!("震央在{place}")),
         }
     }
-    Section {
-        title: "地震",
-        headline: format!("{} {}{level}", clock(at, now), county.name),
+    Section::new(
+        "地震",
+        format!("{} {}{level}", clock(at, now), county.name),
         lines,
-    }
+    )
 }
 
 pub fn site_counties(rows: &[Value]) -> HashMap<i64, String> {

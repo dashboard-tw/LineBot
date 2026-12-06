@@ -1,5 +1,7 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -13,117 +15,119 @@ use line_bot_sdk_rust::support::axum::Signature;
 use serde_json::Value;
 
 use crate::county::{self, County};
-use crate::dashboard::{Dashboard, Rows};
-use crate::messages;
-use crate::report::{self, Report};
+use crate::dashboard::Dashboard;
+use crate::features::{self, Ctx, Feature, Need};
+use crate::geo::Point;
+use crate::messages::{self, Card, Quick};
+use crate::report::Time;
 use crate::store::Store;
+
+const PENDING_FOR: Duration = Duration::from_secs(10 * 60);
+const REPLY_WITHIN: Duration = Duration::from_secs(25);
 
 pub struct App {
     pub line: LINE,
     pub channel_secret: String,
     pub dashboard: Dashboard,
     pub store: Store,
+    pub public_url: String,
+    pub pending: Mutex<HashMap<String, (Feature, Instant)>>,
 }
 
-const MIN: u64 = 60;
-
-fn taiwan_now() -> report::Time {
+fn taiwan_now() -> Time {
     Utc::now().with_timezone(&FixedOffset::east_opt(8 * 3600).unwrap())
 }
 
-fn data(rows: &Option<Arc<Rows>>) -> &[Value] {
-    rows.as_ref().map_or(&[], |r| r.data.as_slice())
-}
-
 impl App {
-    async fn report(&self, county: County) -> Report {
-        let d = &self.dashboard;
-        let ttl = |m: u64| Duration::from_secs(m * MIN);
-        let (forecast, aqi, sites, water, water_tp, power, quake) = tokio::join!(
-            d.rows("/datasets/county_forecast/latest", ttl(60)),
-            d.rows("/datasets/aqi_obs/latest", ttl(30)),
-            d.rows("/datasets/aqi_obs/sites", ttl(24 * 60)),
-            d.rows("/datasets/water_outage/latest", ttl(30)),
-            d.rows("/datasets/water_outage_taipei/latest", ttl(30)),
-            d.rows("/datasets/power_outage/latest", ttl(30)),
-            d.rows("/datasets/earthquake/latest", ttl(15)),
-        );
-        let now = taiwan_now();
-        let mut water_rows = data(&water).to_vec();
-        water_rows.extend_from_slice(data(&water_tp));
-        let sections = vec![
-            report::weather(data(&forecast), county.code, now),
-            report::air(
-                data(&aqi),
-                &report::site_counties(data(&sites)),
-                county.code,
-            ),
-            report::outage(&water_rows, data(&power), county.code, now),
-            report::earthquake(data(&quake), &county, now),
-        ];
-        let mut sources: Vec<String> = vec![];
-        for rows in [&forecast, &aqi, &water, &water_tp, &power, &quake]
-            .into_iter()
-            .flatten()
-        {
-            let agency = rows.meta.source.agency.trim();
-            if !agency.is_empty() && !sources.iter().any(|s| s == agency) {
-                sources.push(agency.to_string());
+    fn ctx(&self) -> Ctx<'_> {
+        Ctx {
+            dash: &self.dashboard,
+            now: taiwan_now(),
+        }
+    }
+
+    fn remember(&self, user: &str, feature: Feature) {
+        let mut pending = self.pending.lock().unwrap();
+        pending.retain(|_, (_, at)| at.elapsed() < PENDING_FOR);
+        pending.insert(user.to_string(), (feature, Instant::now()));
+    }
+
+    fn take_pending(&self, user: &str) -> Option<Feature> {
+        let (feature, at) = self.pending.lock().unwrap().remove(user)?;
+        (at.elapsed() < PENDING_FOR).then_some(feature)
+    }
+
+    async fn render(&self, card: impl Future<Output = Card>) -> Value {
+        match tokio::time::timeout(REPLY_WITHIN, card).await {
+            Ok(c) => messages::card(&c, &self.public_url),
+            Err(_) => messages::text("資料讀取太久，請稍後再試一次。", Quick::None),
+        }
+    }
+
+    async fn saved_county(&self, user: &str) -> Option<County> {
+        county::by_code(&self.store.get(user).await?)
+    }
+
+    async fn run(&self, user: &str, feature: Feature) -> Value {
+        match feature.need() {
+            Need::Location => {
+                self.remember(user, feature);
+                messages::ask_location(feature.place_word())
             }
-        }
-        Report {
-            county,
-            now,
-            sections,
-            sources,
-        }
-    }
-
-    async fn report_message(&self, county: County) -> Value {
-        let report = tokio::time::timeout(Duration::from_secs(20), self.report(county)).await;
-        match report {
-            Ok(r) => messages::report_card(&r),
-            Err(_) => serde_json::json!({
-                "type": "text",
-                "text": "資料讀取太久，請稍後再試一次。"
-            }),
-        }
-    }
-
-    async fn saved_county(&self, user_id: Option<&str>) -> Option<County> {
-        county::by_code(&self.store.get(user_id?).await?)
-    }
-
-    async fn on_text(&self, user_id: Option<&str>, text: &str) -> Value {
-        if let Some(c) = county::parse(text) {
-            if let Some(id) = user_id
-                && let Err(e) = self.store.set(id, c.code).await
-            {
-                tracing::error!("save county failed: {e}");
-            }
-            return self.report_message(c).await;
-        }
-        match text.trim() {
-            "換縣市" | "選縣市" => messages::ask_county(),
-            "查詢" | "今天" | "天氣" | "空氣品質" | "停水停電" | "地震" => {
-                match self.saved_county(user_id).await {
-                    Some(c) => self.report_message(c).await,
-                    None => messages::ask_county(),
+            Need::County => match self.saved_county(user).await {
+                Some(c) => {
+                    let ctx = self.ctx();
+                    self.render(features::for_county(&ctx, feature, c)).await
                 }
-            }
-            _ => messages::help(),
+                None => {
+                    self.remember(user, feature);
+                    messages::ask_county()
+                }
+            },
         }
     }
 
-    async fn on_postback(&self, user_id: Option<&str>, data: &str) -> Value {
-        match data {
-            messages::POSTBACK_COUNTY => messages::ask_county(),
-            messages::POSTBACK_REPORT => match self.saved_county(user_id).await {
-                Some(c) => self.report_message(c).await,
-                None => messages::ask_county(),
-            },
-            _ => messages::help(),
+    async fn on_county(&self, user: &str, county: County) -> Value {
+        if let Err(e) = self.store.set(user, county.code).await {
+            tracing::error!("save county failed: {e}");
         }
+        let feature = self
+            .take_pending(user)
+            .filter(|f| matches!(f.need(), Need::County))
+            .unwrap_or(Feature::Overview);
+        let ctx = self.ctx();
+        self.render(features::for_county(&ctx, feature, county))
+            .await
+    }
+
+    async fn on_location(&self, user: &str, at: Point) -> Value {
+        let feature = self
+            .take_pending(user)
+            .filter(|f| matches!(f.need(), Need::Location))
+            .unwrap_or(Feature::Nearby);
+        let ctx = self.ctx();
+        self.render(features::at_location(&ctx, feature, at)).await
+    }
+
+    async fn on_key(&self, user: &str, key: &str) -> Option<Value> {
+        let key = key.trim();
+        if matches!(key, "county" | "換縣市" | "選縣市") {
+            return Some(messages::ask_county());
+        }
+        if let Some(feature) = Feature::from_key(key) {
+            return Some(self.run(user, feature).await);
+        }
+        None
+    }
+
+    async fn on_text(&self, user: &str, text: &str) -> Value {
+        if let Some(reply) = self.on_key(user, text).await {
+            return reply;
+        }
+        if let Some(c) = county::parse(text) {
+            return self.on_county(user, c).await;
+        }
+        messages::help()
     }
 
     async fn reply(&self, token: String, message: Value) {
@@ -150,10 +154,11 @@ impl App {
                 self.reply(e.reply_token, messages::welcome()).await;
             }
             Event::UnfollowEvent(e) => {
-                if let Some(id) = user_id(&e.source)
-                    && let Err(err) = self.store.remove(id).await
-                {
-                    tracing::error!("remove user failed: {err}");
+                if let Some(id) = user_id(&e.source) {
+                    self.pending.lock().unwrap().remove(id);
+                    if let Err(err) = self.store.remove(id).await {
+                        tracing::error!("remove user failed: {err}");
+                    }
                 }
             }
             Event::MessageEvent(e) => {
@@ -161,16 +166,29 @@ impl App {
                     return;
                 };
                 let reply = match e.message.as_ref() {
-                    MessageContent::TextMessageContent(t) => self.on_text(Some(id), &t.text).await,
+                    MessageContent::TextMessageContent(t) => self.on_text(id, &t.text).await,
+                    MessageContent::LocationMessageContent(l) => {
+                        match Point::new(l.latitude, l.longitude) {
+                            Some(at) => self.on_location(id, at).await,
+                            None => messages::help(),
+                        }
+                    }
                     _ => messages::help(),
                 };
                 self.reply(token, reply).await;
             }
             Event::PostbackEvent(e) => {
+                let data = e.postback.data.as_str();
+                if data.starts_with("tab=") {
+                    return;
+                }
                 let (Some(token), Some(id)) = (e.reply_token, user_id(&e.source)) else {
                     return;
                 };
-                let reply = self.on_postback(Some(id), &e.postback.data).await;
+                let reply = match self.on_key(id, data).await {
+                    Some(r) => r,
+                    None => messages::help(),
+                };
                 self.reply(token, reply).await;
             }
             _ => {}

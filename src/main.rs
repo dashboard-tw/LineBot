@@ -1,12 +1,17 @@
 mod app;
 mod county;
 mod dashboard;
+mod features;
+mod geo;
+mod maplink;
 mod messages;
 mod report;
+mod richmenu;
 mod store;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
@@ -32,9 +37,23 @@ async fn main() {
         )
         .init();
 
+    if std::env::args().nth(1).as_deref() == Some("richmenu") {
+        let dir = std::env::args().nth(2).unwrap_or_else(|| "richmenu".into());
+        if let Err(e) = richmenu::apply(&PathBuf::from(dir), env("LINE_CHANNEL_ACCESS_TOKEN")).await
+        {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     let data_dir = std::env::var("DATA_DIR").unwrap_or_else(|_| "data".into());
     let store =
         store::Store::open(PathBuf::from(data_dir).join("users.json")).expect("無法讀取使用者資料");
+    let public_url = std::env::var("PUBLIC_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| "https://line.dashboard.tw".into());
 
     let app = Arc::new(app::App {
         line: LINE::builder(env("LINE_CHANNEL_ACCESS_TOKEN"))
@@ -46,10 +65,13 @@ async fn main() {
             env("DASHBOARD_CLIENT_SECRET"),
         ),
         store,
+        public_url: public_url.trim_end_matches('/').to_string(),
+        pending: Mutex::new(HashMap::new()),
     });
 
     let router = Router::new()
         .route("/callback", post(app::callback))
+        .route("/map", get(maplink::handler))
         .route("/healthz", get(|| async { "ok" }))
         .with_state(app);
 
