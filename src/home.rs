@@ -50,7 +50,8 @@ mod tests {
             assert!(
                 url == "avatar.png"
                     || url.starts_with("https://dashboard.tw")
-                    || url.starts_with("https://line.me/R/ti/p/@001pffsf"),
+                    || url.starts_with("https://line.me/R/ti/p/@001pffsf")
+                    || url == "https://lin.ee/uJsbMqD",
                 "{url}"
             );
         }
